@@ -1,0 +1,289 @@
+-- Weapon Switch Mobile ULTIMATE
+-- LocalScript
+-- StarterPlayer > StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+
+--------------------------------------------------
+-- GUI
+--------------------------------------------------
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "WeaponSwitchUI"
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = true
+Gui.Parent = Player:WaitForChild("PlayerGui")
+
+local Button = Instance.new("TextButton")
+Button.Name = "SwitchButton"
+Button.Size = UDim2.new(0,140,0,50)
+Button.Position = UDim2.new(0.5,-70,0.82,0)
+Button.AnchorPoint = Vector2.new(0.5,0.5)
+Button.BackgroundColor3 = Color3.fromRGB(35,35,35)
+Button.TextColor3 = Color3.fromRGB(255,255,255)
+Button.Font = Enum.Font.GothamBold
+Button.TextSize = 18
+Button.Text = "Switch Weapon"
+Button.AutoButtonColor = false
+Button.Parent = Gui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0,12)
+Corner.Parent = Button
+
+local Stroke = Instance.new("UIStroke")
+Stroke.Thickness = 2
+Stroke.Color = Color3.fromRGB(90,90,90)
+Stroke.Parent = Button
+
+--------------------------------------------------
+-- DRAG SYSTEM FIX
+--------------------------------------------------
+
+local Dragging = false
+local DragStart
+local StartPos
+local DragInput
+local MovedDistance = 0
+
+Button.InputBegan:Connect(function(input)
+
+	if input.UserInputType == Enum.UserInputType.Touch
+	or input.UserInputType == Enum.UserInputType.MouseButton1 then
+
+		Dragging = true
+		DragInput = input
+		DragStart = input.Position
+		StartPos = Button.Position
+		MovedDistance = 0
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				task.wait()
+				Dragging = false
+				DragInput = nil
+			end
+		end)
+
+	end
+
+end)
+
+Button.InputChanged:Connect(function(input)
+
+	if input.UserInputType == Enum.UserInputType.Touch
+	or input.UserInputType == Enum.UserInputType.MouseMovement then
+
+		DragInput = input
+
+	end
+
+end)
+
+UIS.InputChanged:Connect(function(input)
+
+	if not Dragging then
+		return
+	end
+
+	if input ~= DragInput then
+		return
+	end
+
+	local Delta = input.Position - DragStart
+
+	MovedDistance = math.max(
+		MovedDistance,
+		math.abs(Delta.X) + math.abs(Delta.Y)
+	)
+
+	Button.Position = UDim2.new(
+		StartPos.X.Scale,
+		StartPos.X.Offset + Delta.X,
+		StartPos.Y.Scale,
+		StartPos.Y.Offset + Delta.Y
+	)
+
+end)
+
+--------------------------------------------------
+-- TOOL LIST
+--------------------------------------------------
+
+local function GetTools()
+
+	local Tools = {}
+	local Added = {}
+
+	local function AddTool(Tool)
+
+		if Tool:IsA("Tool") and not Added[Tool] then
+			Added[Tool] = true
+			table.insert(Tools, Tool)
+		end
+
+	end
+
+	-- Ikuti urutan Backpack
+	for _, Tool in ipairs(Player.Backpack:GetChildren()) do
+		AddTool(Tool)
+	end
+
+	local Character = Player.Character
+
+	if Character then
+		for _, Tool in ipairs(Character:GetChildren()) do
+			AddTool(Tool)
+		end
+	end
+
+	return Tools
+
+end
+
+--------------------------------------------------
+-- BUTTON ANIMATION
+--------------------------------------------------
+
+local function AnimateButton()
+
+	local Grow = TweenService:Create(
+		Button,
+		TweenInfo.new(
+			0.08,
+			Enum.EasingStyle.Quad,
+			Enum.EasingDirection.Out
+		),
+		{
+			Size = UDim2.new(0,150,0,56)
+		}
+	)
+
+	local Back = TweenService:Create(
+		Button,
+		TweenInfo.new(
+			0.08,
+			Enum.EasingStyle.Quad,
+			Enum.EasingDirection.Out
+		),
+		{
+			Size = UDim2.new(0,140,0,50)
+		}
+	)
+
+	Grow:Play()
+	Grow.Completed:Wait()
+	Back:Play()
+
+end
+
+--------------------------------------------------
+-- SWITCH SYSTEM
+--------------------------------------------------
+
+local CurrentIndex = 0
+local Cooldown = false
+
+local function SwitchWeapon()
+
+	if Cooldown then
+		return
+	end
+
+	Cooldown = true
+
+	local Character = Player.Character
+
+	if not Character then
+		Cooldown = false
+		return
+	end
+
+	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+
+	if not Humanoid then
+		Cooldown = false
+		return
+	end
+
+	local Tools = GetTools()
+
+	if #Tools == 0 then
+
+		Button.Text = "No Weapon"
+
+		task.delay(1,function()
+			if Button then
+				Button.Text = "Switch Weapon"
+			end
+		end)
+
+		Cooldown = false
+		return
+
+	end
+
+	CurrentIndex += 1
+
+	if CurrentIndex > #Tools then
+		CurrentIndex = 1
+	end
+
+	local Tool = Tools[CurrentIndex]
+
+	if Tool then
+
+		Humanoid:UnequipTools()
+
+		task.wait(0.05)
+
+		if Tool.Parent == Player.Backpack then
+			Humanoid:EquipTool(Tool)
+		end
+
+		Button.Text = Tool.Name
+
+		task.spawn(AnimateButton)
+
+	end
+
+	task.wait(0.15)
+
+	Cooldown = false
+
+end
+
+--------------------------------------------------
+-- CLICK
+--------------------------------------------------
+
+Button.MouseButton1Click:Connect(function()
+
+	-- Jika benar-benar drag, jangan switch
+	if MovedDistance > 15 then
+		return
+	end
+
+	SwitchWeapon()
+
+end)
+
+--------------------------------------------------
+-- CHARACTER RESET
+--------------------------------------------------
+
+Player.CharacterAdded:Connect(function()
+
+	CurrentIndex = 0
+
+	task.wait(1)
+
+	if Button then
+		Button.Text = "Switch Weapon"
+	end
+
+end)
